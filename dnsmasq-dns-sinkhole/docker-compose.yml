@@ -1,0 +1,20 @@
+# Create a dedicated Docker network so it doesn't inerfere with the host's 
+# DNS resolver (systemd-resolved on port 53).
+networks:
+  dns-sinkhole-net:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 192.168.1.0/24
+
+services:
+  dnsmasq:
+    image: dockurr/dnsmasq
+    container_name: dnsmasq
+    environment: # Cloudflare's public DNS resolvers
+      DNS1: "1.1.1.1"
+      DNS2: "1.0.0.1"
+    networks: # No ports configuration necessary as we use the dedicated Docker network.
+      dns-sinkhole-net:
+        ipv4_address: 192.168.1.2
+    restart: always
