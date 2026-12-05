@@ -17,6 +17,9 @@ services:
     networks: # No ports configuration necessary as we use the dedicated Docker network.
       dns-sinkhole-net:
         ipv4_address: 192.168.1.2
+    depends_on:
+      sinkhole:
+        condition: service_started
     restart: always
 
   client:
@@ -33,3 +36,13 @@ services:
         wget -q -O - snyk.io | grep -E -o '<title>(.+)<\/title>' &&
         wget -q -O - vilya.pl | grep -E -o '<title>(.+)<\/title>'
       "
+
+  sinkhole:
+    build:
+      context: ./sinkhole
+      dockerfile: Dockerfile
+    container_name: sinkhole
+    networks: # No ports configuration necessary as we use the dedicated Docker network.
+      dns-sinkhole-net:
+        ipv4_address: 192.168.1.4
+    restart: always
