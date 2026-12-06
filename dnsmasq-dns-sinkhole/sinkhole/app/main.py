@@ -32,8 +32,10 @@ async def log_request(request: Request, path: str):
     client_ip = request.client.host if request.client else "unknown"
     hostname = request.headers.get("host", "").split(":")[0].lower()
 
-    logger.info(
-        f"{request.method} /{path} | REQUESTED DOMAIN: {hostname} | CLIENT: {client_ip}"
-    )
+    # Ignore healthcheck requests.
+    if path.lower() != "healthcheck":
+        logger.info(
+            f"{request.method} /{path} | REQUESTED DOMAIN: {hostname} | CLIENT: {client_ip}"
+        )
 
     return HTML_RESPONSE

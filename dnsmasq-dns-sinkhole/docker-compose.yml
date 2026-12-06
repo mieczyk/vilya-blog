@@ -11,20 +11,28 @@ services:
   dnsmasq:
     image: dockurr/dnsmasq
     container_name: dnsmasq
-    environment: # Cloudflare's public DNS resolvers
-      DNS1: "1.1.1.1"
-      DNS2: "1.0.0.1"
+    # Instead of setting the environment variables, handled by the Docker container, e.g.
+    # environment:
+    #   DNS1: "1.1.1.1" # Cloudflare's public DNS resolvers
+    #   DNS2: "1.0.0.1"
+    # we're going to use a custom config file.
+    volumes:
+      - ./dnsmasq/dnsmasq.conf:/etc/dnsmasq.conf
+    dns:
+      - 192.168.1.2
     networks: # No ports configuration necessary as we use the dedicated Docker network.
       dns-sinkhole-net:
         ipv4_address: 192.168.1.2
     depends_on:
       sinkhole:
-        condition: service_started
+        condition: service_healthy
     restart: always
 
   client:
     image: alpine:latest
     container_name: client
+    dns:
+      - 192.168.1.2
     networks:
       dns-sinkhole-net:
         ipv4_address: 192.168.1.3
@@ -45,4 +53,10 @@ services:
     networks: # No ports configuration necessary as we use the dedicated Docker network.
       dns-sinkhole-net:
         ipv4_address: 192.168.1.4
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost/healthcheck"]
+      interval: 5s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
     restart: always
