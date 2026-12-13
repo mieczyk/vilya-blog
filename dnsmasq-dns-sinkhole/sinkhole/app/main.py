@@ -23,6 +23,8 @@ HTML_RESPONSE = """
 """
 
 
+# Note that is wrapper doesn't appear in the official FastAPI documentation 
+# (even in the API reference docs). Hence we shouldn't rely on in in the production systems.
 @app.api_route(
     "/{path:path}",
     methods=["GET", "POST", "PUT", "DELETE", "HEAD"],

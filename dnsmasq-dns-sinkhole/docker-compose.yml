@@ -5,7 +5,8 @@ networks:
     driver: bridge
     ipam:
       config:
-        - subnet: 192.168.1.0/24
+        - subnet: 192.168.1.0/29 # 8 addresses should be enough (6 for hosts).
+          gateway: 192.168.1.1
 
 services:
   dnsmasq:
