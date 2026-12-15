@@ -42,8 +42,9 @@ services:
         condition: service_started
     command: >
       sh -c "
-        wget -q -O - snyk.io | grep -E -o '<title>(.+)<\/title>' &&
-        wget -q -O - vilya.pl | grep -E -o '<title>(.+)<\/title>'
+        wget -q -O - snyk.io | grep -E -o '<title>(.+)<\/title>';
+        wget -q -O - vilya.pl | grep -E -o '<title>(.+)<\/title>';
+        wget -q -O - evilya.pl | grep -E -o '<title>(.+)<\/title>'
       "
 
   sinkhole:
