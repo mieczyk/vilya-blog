@@ -1,4 +1,7 @@
-#it/security #it/dns #it/docker #it/linux #it/python #it/fastapi
+# Build a simple DNS Sinkhole with Dnsmasq (EN)
+
+#security #dns #docker #linux #python #fastapi
+
 # DNS Sinkhole
 **DNS Sinkhole (or Blackhole DNS) is a security technique where a DNS server intercepts requests for specific domains and returns a controlled response instead of the real IP address**, which is potentially harmful. The returned response might be a non-routable IP address, a standard DNS answer saying that the requested domain does not exist (`NXDOMAIN`, `RCODE 3`) or a logging server's IP (so the attempt is registered for further anaysis). It might be a very useful and cost-effective tool for blocking malware communication with C2 (*Command & Control*) servers and detecting infected devices on our network.
 
