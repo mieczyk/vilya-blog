@@ -1,11 +1,11 @@
 FROM python:3.12-slim
 
-# Install packages
+# Install uv binary.
 COPY --from=ghcr.io/astral-sh/uv:latest /uv /bin/uv
-RUN apt-get update && apt-get install -y --no-install-recommends curl
 
-# Remove local lists of packages downloaded by `apt update`
-RUN rm -rf /var/lib/apt/lists/*
+# Install packages and remove local lists of packages downloaded by `apt update`
+RUN apt-get update && apt-get install -y --no-install-recommends curl \
+    && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
 

@@ -1,5 +1,4 @@
-# Create a dedicated Docker network so it doesn't inerfere with the host's 
-# DNS resolver (systemd-resolved on port 53).
+# Create a dedicated Docker network so we can assign static IP addresses.
 networks:
   dns-sinkhole-net:
     driver: bridge

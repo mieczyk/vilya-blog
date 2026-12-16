@@ -3,23 +3,26 @@
 #security #dns #docker #linux #python #fastapi
 
 # DNS Sinkhole
-**DNS Sinkhole (or Blackhole DNS) is a security technique where a DNS server intercepts requests for specific domains and returns a controlled response instead of the real IP address**, which is potentially harmful. The returned response might be a non-routable IP address, a standard DNS answer saying that the requested domain does not exist (`NXDOMAIN`, `RCODE 3`) or a logging server's IP (so the attempt is registered for further anaysis). It might be a very useful and cost-effective tool for blocking malware communication with C2 (*Command & Control*) servers and detecting infected devices on our network.
+**DNS Sinkhole (or DNS blackholing) is a security technique where a DNS server intercepts requests for specific domains and returns a controlled response instead of the real (potentially malicious) IP address**. The returned response might be a non-routable IP address, a standard DNS answer saying that the requested domain does not exist (`NXDOMAIN`, `RCODE 3`) or a logging server's IP (so the attempt is registered for further analysis). It can be a very useful and cost-effective tool for blocking malware communication with C2 (*Command & Control*) servers and detecting infected devices on our network.
 
-For example, the WannaCry worm attack in 2017 was able to be partially stopped because of the DNS sinkhole technique: it was discovered that the worm (at least its latest variant) queries the `www[dot]ifferfsodp9ifjaposdfjhgosurijfaewrwergwea[dot]testing`domain and encrypts files only if it can't be reached. It worked as a kill switch for the malicious code, so translating the domain to any of the existing sinkhole IPs prevented the encryption.
+For example, the WannaCry ransomware outbreak in 2017 was partially stopped thanks to sinkholing: researchers discovered that the worm sends an HTTP request to the unregistered domain `iuqerfsodp9ifjaposdfjhgosurijfaewrwergwea[dot]com` and encrypts files only if the request fails. Once the domain was registered and pointed to a sinkhole server, it acted as a kill switch for the malicious code. Note that in this case returning `NXDOMAIN` or a non-routable address wouldn't help: the sinkhole had to respond to the request.
 
-**One of the best practices is to avoid setting up custom DNS sinkhole from scratch and to use an existing, proven solution** (e.g. [Pi-hole](https://pi-hole.net/), [EvolveDNS](https://www.threatintelligence.com/evolve-dns-sinkhole)). However, this short publication focus on **building a simple mechanism from scratch for educational purposes.**
+**One of the best practices is to avoid setting up a custom DNS sinkhole from scratch and to use an existing, proven solution** (e.g. [Pi-hole](https://pi-hole.net/), [EvolveDNS](https://www.threatintelligence.com/evolve-dns-sinkhole)). However, this short publication focuses on **building a simple mechanism from scratch for educational purposes.**
+
 # Dnsmasq
-Our solution is based on [Dnsmasq](https://thekelleys.org.uk/dnsmasq/doc.html). It's a free, lightweight DNS/DHCP server intended for small computer networks. This blog entry skips describing the Dnsmasq's features and installation as there is a lot of materials available online:
-- [How to Set Up dnsmasq as a Lightweight DNS Server on Ubuntu](https://oneuptime.com/blog/post/2026-03-02-how-to-set-up-dnsmasq-as-a-lightweight-dns-server-on-ubuntu/view) - probably the most *beginner-friendly* description of the Dnsmasq installation among others from the list presented here.
-- [Install and Configure Dnsmasq on Ubuntu 22.04|20.04|18.04](https://computingpost.medium.com/install-and-configure-dnsmasq-on-ubuntu-22-04-20-04-18-04-1919a438e80d) - describes a basic installation of Dnsmasq server on Ubuntu with minimal configuration. The described installation assumes that the default `systemd-resolved` service is disabled but Dnsmasq takes DNS upstream servers from the `/etc/resolv.conf` file and DNS records from the `/etc/hosts` file.
-- [DNS sinkhole with dnsmasq on local Linux machine](https://blog.pilosus.org/posts/2024/01/01/dns-sinkhole-with-dnsmasq-on-local-linux-machine/) - this article describes installation of Dnsmasq as a `NetworkManager` plugin instead of a `systemd` service. 
-- [Dnsmasq man page](https://thekelleys.org.uk/dnsmasq/docs/dnsmasq-man.html) - official manual page with all available options that the `dnsmasq` service accepts. Almost all of described options can be used in the config file (default: `/etc/dnsmasq.conf`).
+Our solution is based on [Dnsmasq](https://thekelleys.org.uk/dnsmasq/doc.html). It's a **free, lightweight DNS/DHCP server intended for small computer networks.** This blog entry skips describing Dnsmasq's features and installation as plenty of material available online:
+- [How to Set Up Dnsmasq as a Lightweight DNS Server on Ubuntu](https://oneuptime.com/blog/post/2026-03-02-how-to-set-up-dnsmasq-as-a-lightweight-dns-server-on-ubuntu/view) - the most *beginner-friendly* installation guide in this list.
+- [Install and Configure Dnsmasq on Ubuntu 22.04|20.04|18.04](https://computingpost.medium.com/install-and-configure-dnsmasq-on-ubuntu-22-04-20-04-18-04-1919a438e80d) - describes a basic installation of a Dnsmasq server on Ubuntu with minimal configuration. The described installation assumes that the default `systemd-resolved` service is disabled and Dnsmasq takes DNS upstream servers from the `/etc/resolv.conf` file and DNS records from the `/etc/hosts` file (which is Dnsmasq's default behaviour).
+- [DNS sinkhole with Dnsmasq on local Linux machine](https://blog.pilosus.org/posts/2024/01/01/dns-sinkhole-with-dnsmasq-on-local-linux-machine/) - this article describes the installation of Dnsmasq as a `NetworkManager` plugin instead of a `systemd` service. It also shows how to actually build a DNS sinkhole that returns a non-routable IP address if necessary.
+- [Dnsmasq man page](https://thekelleys.org.uk/dnsmasq/docs/dnsmasq-man.html) - official manual page with all available options that the `dnsmasq` application accepts. Described options can be put in the config file (default on Linux: `/etc/dnsmasq.conf`) as long options without the leading `--`.
+
 # PoC with Docker
 ![DNS Sinkhole diagram](media/dns-sinkhole.png)
 
-The sinkhole PoC consists of 3 Docker containers connected via dedicated network (`dns-sinkhole-net`). The main idea is to have a dedicated DNS server (based on Dnsmasq) within the network that passes most of DNS queries to the well known public upstream DNS server (Cloudflare in this case). However, if a blacklisted domain is requested, the internal DNS server redirects a client to the internal logging server.
+The sinkhole PoC consists of three Docker containers connected via a dedicated network (`dns-sinkhole-net`). The main idea is to have a dedicated DNS server (based on Dnsmasq) within the network that forwards most of the DNS queries to the well-known public upstream DNS servers (Cloudflare in this case). However, **if a blacklisted domain is requested, the internal DNS server responds with the IP address of the internal logging server instead of the real one.**
 
-Main system components along with the internal network definition are managed by Docker Compose. TODO: the full solution code is available on GitHub.
+Main system components, along with the internal network, are defined and run by Docker Compose. The full solution's code is available on [GitHub](https://github.com/mieczyk/vilya-blog/blob/dnsmasq-dns-sinkhole/dnsmasq-dns-sinkhole).
+
 ## `dns-sinkhole-net` network
 ```yml
 # docker-compose.yml
@@ -30,17 +33,18 @@ networks:
     ipam:
       config:
         - subnet: 192.168.1.0/29
-		  gateway: 192.168.1.1
+		      gateway: 192.168.1.1
 # ...
 ```
 
-We're using a very simple dedicated network, so the Dnsmasq DNS server doesn't interfere with the host's DNS resolver (also working on the 53 port number).
+We're using a very simple dedicated network, so we can **assign static IP addresses to the containers.**
 
-The `bridge` driver (it's a default value for Docker networks) means that we're creating a private, internal virtual network on a host that allows connected containers to communicate with each other. Containers are isolated from containers on other Docker networks by default but they still can access external networks (such as the internet) through the host's network connection.
+The `bridge` driver (it's the default driver for Docker networks) means that **we're creating a private, internal virtual network on the host that allows connected containers to communicate with each other.** Containers are isolated from those on other Docker networks by default, but they can still access external networks (such as the internet) through the host's network connection.
 
-The IPv4 addresses range for this network: `192.168.1.0 - 192.168.1.7` (6 for hosts). Docker assigns the first available address (`192.168.1.1`)  to the gateway by default but we did it explicitly.
+The IPv4 addresses range for this network: `192.168.1.0 - 192.168.1.7` (6 for hosts). Docker assigns the first available address (`192.168.1.1`) to the gateway by default but we did it explicitly.
+
 ## `sinkhole` container
-Let's start with the very simple logging server, written in Python/FastAPI. Its only job is to accept and log all HTTP requests (except the *healthcheck* requests sent from Docker) and return a proper response to a client that presumably was redirected here by the DNS sinkhole configuration.
+Let's start with a very simple logging server, written in Python/FastAPI. Its only job is to accept and log most of the HTTP requests (except the *healthcheck* requests sent from Docker) and return a proper response to a client that has presumably been redirected here by the DNS sinkhole configuration.
 
 ```yml
 # docker-compose.yml
@@ -63,19 +67,19 @@ Let's start with the very simple logging server, written in Python/FastAPI. Its 
 # ...
 ```
 
-In this case we built our own Docker image, based on the official [python:3.12-slim](https://hub.docker.com/layers/library/python/3.12-slim/images/sha256-e135dd05bcfc574a593c68183a77e58b24bd3753c81262a644603e52a3134a30) image. Both, the `Dockerfile` and the FastAPI server implementation are placed in the `./sinkhole` directory. We also need to remember that the logging server must be up and running before other containers starts. Therefore, the *healthcheck* section is added.
+In this case we build our own Docker image, based on the official [python:3.12-slim](https://hub.docker.com/layers/library/python/3.12-slim/images/sha256-e135dd05bcfc574a593c68183a77e58b24bd3753c81262a644603e52a3134a30) image. Both the `Dockerfile` and the FastAPI application are placed in the `./sinkhole` directory. We also need to remember that the logging server must be up and running before other containers start. Therefore, the *healthcheck* section is added.
 
 The `./sinkhole/Dockerfile` is pretty standard - it installs required packages and dependencies, copies the application's Python code and runs the `uvicorn` server:
 
 ```dockerfile
 FROM python:3.12-slim
 
-# Install packages
+# Install uv binary.
 COPY --from=ghcr.io/astral-sh/uv:latest /uv /bin/uv
-RUN apt-get update && apt-get install -y --no-install-recommends curl
 
-# Remove local lists of packages downloaded by `apt update`
-RUN rm -rf /var/lib/apt/lists/*
+# Install packages and remove local lists of packages downloaded by `apt update`
+RUN apt-get update && apt-get install -y --no-install-recommends curl \
+    && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
 
@@ -93,10 +97,9 @@ ENV PYTHONUNBUFFERED=1
 CMD ["uv", "run", "uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "80"]
 ```
 
-The FastAPI application is very simple as well. It consists of one *generic* handler that logs the HTTP request's data (client's IP, requested domain and URI path) and returns a static HTML response. The whole application implementation is in a single Python file `./sinkhole/app/main.py`:
+The FastAPI application is very simple as well. It consists of one *generic* handler that logs the HTTP request's data (client's IP, requested domain and URI path) and returns a static HTML response. The whole application lives in a single Python file: `./sinkhole/app/main.py`:
 
 ```python
-#
 import logging
 
 from fastapi import FastAPI, Request
@@ -116,14 +119,14 @@ HTML_RESPONSE = """
         <title>DNS Sinkhole response</title>
     </head>
     <body>
-        <span>The DNS request has been logged.</span>
+        <span>The request has been logged.</span>
     </body>
 </html>
 """
 
 
-# Note that is wrapper doesn't appear in the official FastAPI documentation 
-# (even in the API reference docs). Hence we shouldn't rely on in in the production systems.
+# Note that this decorator doesn't appear in the official FastAPI documentation 
+# (even in the API reference docs). Hence we shouldn't rely on it in the production systems.
 @app.api_route(
     "/{path:path}",
     methods=["GET", "POST", "PUT", "DELETE", "HEAD"],
@@ -140,12 +143,14 @@ async def log_request(request: Request, path: str):
         )
 
     return HTML_RESPONSE
-
 ```
 
-One thing worth mentioning is the `@app.api_route` wrapper usage. It's done this way so **we don't have to implement separate handlers for different HTTP verbs and paths.** However, keep in mind that this wrapper IS NOT described in the [official documentation](https://fastapi.tiangolo.com/reference/fastapi/) and it's probably part of an internal API and it can change anytime. In addition, one of the AI agent skill points that **it's not a good practice** directly: [Use one HTTP operation per function](https://github.com/fastapi/fastapi/blob/0124309edd2a59c8413716739e267c4f4e6e2d14/fastapi/.agents/skills/fastapi/references/path-operations.md#use-one-http-operation-per-function).
+One thing worth mentioning is the use of the `@app.api_route` decorator. It's done this way so **we don't have to implement separate handlers for different HTTP verbs and paths.** However, keep in mind that this decorator **is not** described in the [official documentation](https://fastapi.tiangolo.com/reference/fastapi/), so it may change at any time. In addition, FastAPI's official AI agent skill explicitly calls it bad practice: [Use one HTTP operation per function](https://github.com/fastapi/fastapi/blob/0124309edd2a59c8413716739e267c4f4e6e2d14/fastapi/.agents/skills/fastapi/references/path-operations.md#use-one-http-operation-per-function).
 
-**For simplicity, the logging server listens on port 80 only**, so if we wanted to handler HTTPS requests as well, we would have to listen on port 443 as well.
+
+> [!WARNING]  
+> For simplicity, the logging server listens on port 80 only.
+
 ## `dnsmasq` container
 ```yml
 # docker-compose.yml
@@ -215,6 +220,7 @@ exec dnsmasq "--conf-file=$conf" --keep-in-foreground --log-facility=- --no-reso
 The most important configuration is the line `address=/evilya.pl/192.168.1.4` that translates requests to the `evilya.pl` domain to our logging server's IP address. Remember that it's an access control based on blacklists which is it's not a recommended approach in the production systems, but it's good enough for this demonstration.
 
 It only overrides the `A` records. Hence the `local=/evilya.pl/` line is added. Its purpose is to handle any other queries (`AAAA`, `TXT`, etc.) locally, without forwarding them to the upstream servers.
+
 ## `client` container
 This container pretends to be a workstation within our network that communicates with internet. We want to know if the workstation tries to reach a domain considered harmful. Hence, the container, based on the minimal Linux Alpine image, runs two `wget` requests (one for a legit domain and second for a blacklisted domain).
 

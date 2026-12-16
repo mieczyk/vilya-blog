@@ -17,14 +17,14 @@ HTML_RESPONSE = """
         <title>DNS Sinkhole response</title>
     </head>
     <body>
-        <span>The DNS request has been logged.</span>
+        <span>The request has been logged.</span>
     </body>
 </html>
 """
 
 
-# Note that is wrapper doesn't appear in the official FastAPI documentation 
-# (even in the API reference docs). Hence we shouldn't rely on in in the production systems.
+# Note that this decorator doesn't appear in the official FastAPI documentation 
+# (even in the API reference docs). Hence we shouldn't rely on it in the production systems.
 @app.api_route(
     "/{path:path}",
     methods=["GET", "POST", "PUT", "DELETE", "HEAD"],
