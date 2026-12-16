@@ -15,7 +15,7 @@ Our solution is based on [Dnsmasq](https://thekelleys.org.uk/dnsmasq/doc.html). 
 - [DNS sinkhole with dnsmasq on local Linux machine](https://blog.pilosus.org/posts/2024/01/01/dns-sinkhole-with-dnsmasq-on-local-linux-machine/) - this article describes installation of Dnsmasq as a `NetworkManager` plugin instead of a `systemd` service. 
 - [Dnsmasq man page](https://thekelleys.org.uk/dnsmasq/docs/dnsmasq-man.html) - official manual page with all available options that the `dnsmasq` service accepts. Almost all of described options can be used in the config file (default: `/etc/dnsmasq.conf`).
 # PoC with Docker
-![[dns-sinkhole.png|764]]
+![DNS Sinkhole diagram](media/dns-sinkhole.png)
 
 The sinkhole PoC consists of 3 Docker containers connected via dedicated network (`dns-sinkhole-net`). The main idea is to have a dedicated DNS server (based on Dnsmasq) within the network that passes most of DNS queries to the well known public upstream DNS server (Cloudflare in this case). However, if a blacklisted domain is requested, the internal DNS server redirects a client to the internal logging server.
 
