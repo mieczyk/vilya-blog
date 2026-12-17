@@ -10,7 +10,7 @@ For example, the WannaCry ransomware outbreak in 2017 was partially stopped than
 **One of the best practices is to avoid setting up a custom DNS sinkhole from scratch and to use an existing, proven solution** (e.g. [Pi-hole](https://pi-hole.net/), [EvolveDNS](https://www.threatintelligence.com/evolve-dns-sinkhole)). However, this short publication focuses on **building a simple mechanism from scratch for educational purposes.**
 
 # Dnsmasq
-Our solution is based on [Dnsmasq](https://thekelleys.org.uk/dnsmasq/doc.html). It's a **free, lightweight DNS/DHCP server intended for small computer networks.** This blog entry skips describing Dnsmasq's features and installation as plenty of material available online:
+Our solution is based on [Dnsmasq](https://thekelleys.org.uk/dnsmasq/doc.html). It's a **free, lightweight DNS/DHCP server intended for small computer networks.** This blog entry skips describing Dnsmasq's features and installation as plenty of material is available online:
 - [How to Set Up Dnsmasq as a Lightweight DNS Server on Ubuntu](https://oneuptime.com/blog/post/2026-03-02-how-to-set-up-dnsmasq-as-a-lightweight-dns-server-on-ubuntu/view) - the most *beginner-friendly* installation guide in this list.
 - [Install and Configure Dnsmasq on Ubuntu 22.04|20.04|18.04](https://computingpost.medium.com/install-and-configure-dnsmasq-on-ubuntu-22-04-20-04-18-04-1919a438e80d) - describes a basic installation of a Dnsmasq server on Ubuntu with minimal configuration. The described installation assumes that the default `systemd-resolved` service is disabled and Dnsmasq takes DNS upstream servers from the `/etc/resolv.conf` file and DNS records from the `/etc/hosts` file (which is Dnsmasq's default behaviour).
 - [DNS sinkhole with Dnsmasq on local Linux machine](https://blog.pilosus.org/posts/2024/01/01/dns-sinkhole-with-dnsmasq-on-local-linux-machine/) - this article describes the installation of Dnsmasq as a `NetworkManager` plugin instead of a `systemd` service. It also shows how to actually build a DNS sinkhole that returns a non-routable IP address if necessary.
@@ -33,7 +33,7 @@ networks:
     ipam:
       config:
         - subnet: 192.168.1.0/29
-		      gateway: 192.168.1.1
+          gateway: 192.168.1.1
 # ...
 ```
 
@@ -54,20 +54,20 @@ Let's start with a very simple logging server, written in Python/FastAPI. Its on
       context: ./sinkhole
       dockerfile: Dockerfile
     container_name: sinkhole
-    networks: # No ports configuration necessary as we use the dedicated Docker network.
+    networks:
       dns-sinkhole-net:
         ipv4_address: 192.168.1.4
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost/healthcheck"]
-      interval: 5s
-      timeout: 5s
+      interval: 3s
+      timeout: 3s
       retries: 3
-      start_period: 5s
+      start_period: 3s
     restart: always
 # ...
 ```
 
-In this case we build our own Docker image, based on the official [python:3.12-slim](https://hub.docker.com/layers/library/python/3.12-slim/images/sha256-e135dd05bcfc574a593c68183a77e58b24bd3753c81262a644603e52a3134a30) image. Both the `Dockerfile` and the FastAPI application are placed in the `./sinkhole` directory. We also need to remember that the logging server must be up and running before other containers start. Therefore, the *healthcheck* section is added.
+In this case we build our own Docker image, based on the official [python:3.12-slim](https://hub.docker.com/layers/library/python/3.12-slim/images/sha256-e135dd05bcfc574a593c68183a77e58b24bd3753c81262a644603e52a3134a30) image. Both the `Dockerfile` and the FastAPI application are placed in the `./sinkhole` directory.
 
 The `./sinkhole/Dockerfile` is pretty standard - it installs required packages and dependencies, copies the application's Python code and runs the `uvicorn` server:
 
@@ -161,33 +161,24 @@ services:
     container_name: dnsmasq
     volumes:
       - ./dnsmasq/dnsmasq.conf:/etc/dnsmasq.conf
-    dns:
-      - 192.168.1.2
-    networks: # No ports configuration necessary as we use the dedicated Docker network.
+    networks:
       dns-sinkhole-net:
         ipv4_address: 192.168.1.2
-    depends_on:
-      sinkhole:
-        condition: service_healthy
     restart: always
 # ...
 ```
 
-In the example we're using an existing Docker image with Dnsmasq, available on Docker Hub: [dockurr/dnsmasq](https://hub.docker.com/r/dockurr/dnsmasq). According to the documentation we could use several **environment variables for basic configuration.** However, in this case we'll provide a **custom configuration file** (`/etc/dnsmasq.conf`) as we would configure a standalone instance of the server (the configuration is presented below). If we define a custom config file then the Dnsmasq related environment variables will be ignored - it's mentioned in the Docker image's README and it can also be inferred from [`entrypoint.sh`](https://github.com/dockur/dnsmasq/blob/master/entrypoint.sh) script executed on the container's start.
+In this example, we use an existing Docker image with Dnsmasq, available on Docker Hub: [dockurr/dnsmasq](https://hub.docker.com/r/dockurr/dnsmasq). According to the documentation, we can use several **environment variables for basic configuration.** However, in this case we provide a **custom configuration file** (`/etc/dnsmasq.conf`) just as we would for a standalone instance of the server (the configuration is presented below).
 
-Note that we set the `dns` IP address, so the container users the Dnsmasq resolver instead of the host's resolver.
+If we provide a custom config file, the Dnsmasq-related environment variables are ignored. This is mentioned in the Docker image's README and it can also be inferred from the [`entrypoint.sh`](https://github.com/dockur/dnsmasq/blob/master/entrypoint.sh) script, executed when the container starts.
 
-As presented on the architecture diagram above, the Dnsmasq server depends on the logging server that runs in a separate container (`sinkhole`). Hence we need to add the `depends_on` section. It must be the `service_healthy` condition, along with the proper healthcheck on the `sinkhole`'s side. 
-
-> We can't use a simple `service_started` condition as the `sinkhole` container may be up and running but the FastAPI application might not be ready for accepting HTTP requests, yet. We also can't use the `service_completed_successfully` value as this condition is met only if the required service is COMPLETED (i.e. the prerequisite container exited with `0`)
-
-The `dnsmasq.conf` configuration file looks as follows and it's rather self-explanatory:
+The `dnsmasq.conf` configuration file looks as follows and is fairly self-explanatory:
 ```ini
-# Never forward A or AAAA queries for plain names, 
+# Never forward A or AAAA queries for plain names,
 # without dots or domain parts, to upstream nameservers.
 domain-needed
 
-# Never forward addresses in the non-routed address spaces.
+# Answer reverse lookups for private IP ranges locally instead of forwarding them upstream.
 bogus-priv
 
 # Log the results of DNS queries handled by dnsmasq.
@@ -199,27 +190,29 @@ no-hosts
 # Don't read /etc/resolv.conf.
 # no-resolv
 
-# Set up upstream DNS servers directly. We're going to use 
-# Claudeflare's public DNS resolvers.
+# Set up upstream DNS servers directly. We're going to use
+# Cloudflare's public DNS resolvers.
 server=1.1.1.1
 server=1.0.0.1
 
-# DNS sinkhole definition: redirect malicious domains to the 
-# logging server. In case of any other query type than `A` (e.g. AAAA, TXT)
-# do not forward it to the upstream server.
+# DNS sinkhole definition: answers only A queries for malicious domains with the logging server's IP.
 address=/evilya.pl/192.168.1.4
+
+# Don't forward queries of any type other than A (e.g. AAAA, TXT) for this domain.
 local=/evilya.pl/
 ```
 
-The CloudFlare's public DNS resolvers are used as the upstream servers: [1.1.1.1](https://www.cloudflare.com/learning/dns/what-is-1.1.1.1/) as the main and `1.0.0.1` as the secondary address. As already mentioned, most options described in the manual can also be used in the configuration file. The `no-resolv` option is commented because the `dnsmasq` service is started with the `--no-resolv` option, in the `entrypoint.sh` script:
+Cloudflare's public DNS resolvers are used as the upstream servers: [1.1.1.1](https://www.cloudflare.com/learning/dns/what-is-1.1.1.1/) and `1.0.0.1` (Dnsmasq picks whichever responds faster).
+
+As already mentioned, most options described in the manual can also be used in the configuration file. The `no-resolv` option is commented out because the `dnsmasq` process is started with the `--no-resolv` option, in the `entrypoint.sh` script:
 
 ```bash
 exec dnsmasq "--conf-file=$conf" --keep-in-foreground --log-facility=- --no-resolv
 ```
 
-The most important configuration is the line `address=/evilya.pl/192.168.1.4` that translates requests to the `evilya.pl` domain to our logging server's IP address. Remember that it's an access control based on blacklists which is it's not a recommended approach in the production systems, but it's good enough for this demonstration.
+The most important configuration is the line `address=/evilya.pl/192.168.1.4`. It answers `A` queries for the `evilya.pl` domain (and its subdomains) with our logging server's IP address. It's a blocklist-based form of access control, which on its own isn't sufficient in production, but it's good enough for this demonstration.
 
-It only overrides the `A` records. Hence the `local=/evilya.pl/` line is added. Its purpose is to handle any other queries (`AAAA`, `TXT`, etc.) locally, without forwarding them to the upstream servers.
+**Since Dnsmasq 2.86, the `address` setting overrides only the `A` records and other record types (`AAAA`, `TXT`, etc.) are forwarded upstream by default.** Hence the `local=/evilya.pl/` line is added, so queries of any type other than `A` are answered locally.
 
 ## `client` container
 This container pretends to be a workstation within our network that communicates with internet. We want to know if the workstation tries to reach a domain considered harmful. Hence, the container, based on the minimal Linux Alpine image, runs two `wget` requests (one for a legit domain and second for a blacklisted domain).
@@ -238,6 +231,8 @@ This container pretends to be a workstation within our network that communicates
     depends_on:
       dnsmasq:
         condition: service_started
+      sinkhole:
+        condition: service_healthy
     command: >
       sh -c "
         wget -q -O - snyk.io | grep -E -o '<title>(.+)<\/title>';
@@ -246,8 +241,13 @@ This container pretends to be a workstation within our network that communicates
       "
 # ...
 ```
+As presented on the architecture diagram above, the PoC workflow depends on the logging server that should be up and running before the client's requests are sent. Hence, we need to add the `depends_on` section. It must be the `service_healthy` condition, along with the proper healthcheck on the `sinkhole`'s side. 
+
+> [!NOTE]
+> We can't use a simple `service_started` condition as the `sinkhole` container may be up and running but the FastAPI application might not be ready to accept HTTP requests yet. We also can't use the `service_completed_successfully` value as this condition is met only if the required service **has completed** (i.e. the prerequisite container exited with `0`)
 
 As soon as the shell commands are executed the container exists with 0 code. If we want to repeat the commands, we can do that using the `docker compose run client` command.
+
 ## Run the test
 TODO:
 - Follow logs for all 3 containers: `docker compose logs -f client dnsmasq sinkhole`.

@@ -18,14 +18,9 @@ services:
     # we're going to use a custom config file.
     volumes:
       - ./dnsmasq/dnsmasq.conf:/etc/dnsmasq.conf
-    dns:
-      - 192.168.1.2
-    networks: # No ports configuration necessary as we use the dedicated Docker network.
+    networks:
       dns-sinkhole-net:
         ipv4_address: 192.168.1.2
-    depends_on:
-      sinkhole:
-        condition: service_healthy
     restart: always
 
   client:
@@ -39,6 +34,8 @@ services:
     depends_on:
       dnsmasq:
         condition: service_started
+      sinkhole:
+        condition: service_healthy
     command: >
       sh -c "
         wget -q -O - snyk.io | grep -E -o '<title>(.+)<\/title>';
@@ -51,13 +48,13 @@ services:
       context: ./sinkhole
       dockerfile: Dockerfile
     container_name: sinkhole
-    networks: # No ports configuration necessary as we use the dedicated Docker network.
+    networks:
       dns-sinkhole-net:
         ipv4_address: 192.168.1.4
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost/healthcheck"]
-      interval: 5s
-      timeout: 5s
+      interval: 3s
+      timeout: 3s
       retries: 3
-      start_period: 5s
+      start_period: 3s
     restart: always
