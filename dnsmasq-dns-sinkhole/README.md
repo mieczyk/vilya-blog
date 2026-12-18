@@ -19,7 +19,7 @@ Our solution is based on [Dnsmasq](https://thekelleys.org.uk/dnsmasq/doc.html). 
 # PoC with Docker
 ![DNS Sinkhole diagram](media/dns-sinkhole.png)
 
-The sinkhole PoC consists of three Docker containers connected via a dedicated network (`dns-sinkhole-net`). The main idea is to have a dedicated DNS server (based on Dnsmasq) within the network that forwards most of the DNS queries to the well-known public upstream DNS servers (Cloudflare in this case). However, **if a blacklisted domain is requested, the internal DNS server responds with the IP address of the internal logging server instead of the real one.**
+The sinkhole PoC consists of three Docker containers connected via a dedicated network (`dns-sinkhole-net`). The main idea is to have a dedicated DNS server (based on Dnsmasq) within the network that forwards most of the DNS queries to the well-known public upstream DNS servers (Cloudflare in this case). However, **if a blocklisted domain is requested, the internal DNS server responds with the IP address of the internal logging server instead of the real one.**
 
 Main system components, along with the internal network, are defined and run by Docker Compose. The full solution's code is available on [GitHub](https://github.com/mieczyk/vilya-blog/blob/dnsmasq-dns-sinkhole/dnsmasq-dns-sinkhole).
 
@@ -215,7 +215,7 @@ The most important configuration is the line `address=/evilya.pl/192.168.1.4`. I
 **Since Dnsmasq 2.86, the `address` setting overrides only the `A` records and other record types (`AAAA`, `TXT`, etc.) are forwarded upstream by default.** Hence the `local=/evilya.pl/` line is added, so queries of any type other than `A` are answered locally.
 
 ## `client` container
-This container pretends to be a workstation within our network that communicates with internet. We want to know if the workstation tries to reach a domain considered harmful. Hence, the container, based on the minimal Linux Alpine image, runs two `wget` requests (one for a legit domain and second for a blacklisted domain).
+This container pretends to be a workstation within our network that communicates with the internet. We want to know if the workstation tries to reach a domain considered harmful. Hence, the container, based on the minimal Alpine Linux image, runs three `wget` requests (two for legitimate domains and one for a blocklisted domain).
 
 ```yml
 # docker-compose.yml
@@ -241,12 +241,17 @@ This container pretends to be a workstation within our network that communicates
       "
 # ...
 ```
-As presented on the architecture diagram above, the PoC workflow depends on the logging server that should be up and running before the client's requests are sent. Hence, we need to add the `depends_on` section. It must be the `service_healthy` condition, along with the proper healthcheck on the `sinkhole`'s side. 
+
+The most important setting in this case is the `dns` setting - **it tells the client to use our Dnsmasq server instead of the default resolver.** One more thing worth mentioning: on a user-defined network, the container's `/etc/resolv.conf` points to Docker's embedded DNS at `127.0.0.11`. That resolver forwards external names to the DNS server given in the `dns` configuration (`192.168.1.2` in this case).
+
+As the diagram shows, the client's request ends up at the logging server, so it must be up and running before the first request is sent. Hence, we need to add the `depends_on` section:
+- It must be the `service_healthy` condition for the `sinkhole` container, along with the proper healthcheck on the `sinkhole` side.
+- It's sufficient to use the `service_started` condition for the `dnsmasq` container, as it starts almost immediately.
 
 > [!NOTE]
-> We can't use a simple `service_started` condition as the `sinkhole` container may be up and running but the FastAPI application might not be ready to accept HTTP requests yet. We also can't use the `service_completed_successfully` value as this condition is met only if the required service **has completed** (i.e. the prerequisite container exited with `0`)
+> We can't use a simple `service_started` condition for the `sinkhole` container, because the FastAPI application needs some time to start. We also can't use the `service_completed_successfully` value as this condition is met only if the required service **has completed** (i.e. the prerequisite container exited with `0`).
 
-As soon as the shell commands are executed the container exists with 0 code. If we want to repeat the commands, we can do that using the `docker compose run client` command.
+As soon as the shell commands are executed, the container exits. If we want to repeat the HTTP requests, we can do so using the `docker compose run --rm client` command.
 
 ## Run the test
 TODO:
