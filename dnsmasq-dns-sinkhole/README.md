@@ -45,6 +45,9 @@ The `bridge` driver (it's the default driver for Docker networks) means that **w
 
 The IPv4 addresses range for this network: `192.168.1.0 - 192.168.1.7` (6 for hosts). Docker assigns the first available address (`192.168.1.1`) to the gateway by default but we did it explicitly.
 
+> [!WARNING]
+> The `192.168.1.0/29` subnet may overlap with the local network (many home routers use `192.168.1.0/24` with `192.168.1.1` as the gateway). In that case, the host may lose access to those addresses, including the router, while the Docker network exists. If so, choose a different range, e.g. `172.28.0.0/29`.
+
 ## `sinkhole` container
 Let's start with a very simple logging server, written in Python/FastAPI. Its only job is to accept and log most of the HTTP requests (except the *healthcheck* requests sent from Docker) and return a proper response to a client that has presumably been redirected here by the DNS sinkhole configuration.
 
