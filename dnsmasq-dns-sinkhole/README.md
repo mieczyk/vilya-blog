@@ -256,8 +256,38 @@ As the diagram shows, the client's request ends up at the logging server, so it 
 As soon as the shell commands are executed, the container exits. If we want to repeat the HTTP requests, we can do so using the `docker compose run --rm client` command.
 
 ## Run the test
-TODO:
-- Follow logs for all 3 containers: `docker compose logs -f client dnsmasq sinkhole`.
+1. Remove the old containers: `docker compose down`.
+2. Build and start all containers: `docker compose up --build -d`.
+3. Verify the log entries for all three containers: `docker compose logs`.
+
+```console
+...
+client  | <title>Snyk AI Security Platform | Secure Code, Agents &amp; Apps | Snyk</title>
+client  | <title>vilya &#8211; Cyberbezpieczeństwo okiem programisty</title>
+client  | <title>DNS Sinkhole response</title>
+...
+```
+
+The `client` container's logs show that the third request (for the `evilya.pl` domain) returned HTML content from our internal logging server (`<title>DNS Sinkhole response</title>`).
+
+```console
+...
+dnsmasq  | dnsmasq[6]: query[A] evilya.pl from 192.168.1.3
+dnsmasq  | dnsmasq[6]: config evilya.pl is 192.168.1.4
+dnsmasq  | dnsmasq[6]: query[AAAA] evilya.pl from 192.168.1.3
+dnsmasq  | dnsmasq[6]: config evilya.pl is NODATA-IPv6
+...
+```
+
+The Dnsmasq logs show that the `A` query for `evilya.pl` was answered locally from the configuration with the logging server's IP (`192.168.1.4`) instead of being forwarded upstream. Note that the response to the `AAAA` query is `NODATA-IPv6`, as expected.
+
+```console
+...
+sinkhole  | 2026-12-18 18:48:18,744 INFO: GET / | REQUESTED DOMAIN: evilya.pl | CLIENT: 192.168.1.3
+...
+```
+
+Our logging server received the request and logged it, as expected.
 
 # Limitations
 Keep in mind that **this PoC is very simple and doesn't cover all possible scenarios.** For example:
