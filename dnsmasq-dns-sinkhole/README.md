@@ -5,7 +5,9 @@
 # DNS Sinkhole
 **DNS Sinkhole (or DNS blackholing) is a security technique where a DNS server intercepts requests for specific domains and returns a controlled response instead of the real (potentially malicious) IP address**. The returned response might be a non-routable IP address, a standard DNS answer saying that the requested domain does not exist (`NXDOMAIN`, `RCODE 3`) or a logging server's IP (so the attempt is registered for further analysis). It can be a very useful and cost-effective tool for blocking malware communication with C2 (*Command & Control*) servers and detecting infected devices on our network.
 
-For example, the WannaCry ransomware outbreak in 2017 was partially stopped thanks to sinkholing: researchers discovered that the worm sends an HTTP request to the unregistered domain `iuqerfsodp9ifjaposdfjhgosurijfaewrwergwea[dot]com` and encrypts files only if the request fails. Once the domain was registered and pointed to a sinkhole server, it acted as a kill switch for the malicious code. Note that in this case returning `NXDOMAIN` or a non-routable address wouldn't help: the sinkhole had to respond to the request.
+For example, the WannaCry ransomware outbreak in 2017 was partially stopped thanks to sinkholing: researchers discovered that the worm sends an HTTP request to the unregistered domain `www[dot]iuqerfsodp9ifjaposdfjhgosurijfaewrwergwea[dot]com` and encrypts files only if the request fails. Once the domain was registered and pointed to a sinkhole server, it acted as a kill switch for the malicious code. Note that in this case returning `NXDOMAIN` or a non-routable address wouldn't help: the sinkhole had to respond to the request.
+
+Later variants used different kill-switch domains, e.g. `www[dot]ifferfsodp9ifjaposdfjhgosurijfaewrwergwea[dot]com` and `www[dot]ifferfsodp9ifjaposdfjhgosurijfaewrwergwea[dot]test`. The last one is particularly interesting, because **`.test` is a reserved top-level domain**, so nobody can register it. Such a domain can only be *activated* by a DNS sinkhole on a resolver that we control.
 
 **One of the best practices is to avoid setting up a custom DNS sinkhole from scratch and to use an existing, proven solution** (e.g. [Pi-hole](https://pi-hole.net/), [EvolveDNS](https://www.threatintelligence.com/evolve-dns-sinkhole)). However, this short publication focuses on **building a simple mechanism from scratch for educational purposes.**
 
@@ -256,13 +258,16 @@ As soon as the shell commands are executed, the container exits. If we want to r
 ## Run the test
 TODO:
 - Follow logs for all 3 containers: `docker compose logs -f client dnsmasq sinkhole`.
+
 # Limitations
-Keep in mind that this PoC is very simple and it doesn't cover all possible scenarios. For example:
-- **DoH (DNS over HTTPS) requests may bypass our resolver**, because the DNS query is sent inside the HTTPS request (the message type is `application/dns-message`) instead of as a plain-text UDP packet on port 53.
-- Malware that communicates with a C2 server might have **IP addresses hardcoded**, so it doesn't need to resolve any names.
-- **A client with custom DNS server configuration may bypass our resolver** and the sinkhole, unless we block outbound port 53 on the firewall for everything except the sinkhole.
+Keep in mind that **this PoC is very simple and doesn't cover all possible scenarios.** For example:
+- **DoH (DNS over HTTPS) requests may bypass our resolver**, because the DNS query is sent inside the HTTPS request (the message type is `application/dns-message`) instead of a plain-text query on port 53 (UDP/TCP).
+- Malware that communicates with a C2 server might have **hardcoded IP addresses**, so it doesn't need to resolve any names.
+- **A client with a custom DNS server configuration may bypass our resolver** and the sinkhole, unless we block outbound port 53 at the firewall for everything except our DNS resolver.
+
 # References
 - [LogicMonitor: DNS Sinkhole](https://www.logicmonitor.com/deep-dive/network-admin-guide/dns-sinkhole)
 - [WannaCry Ransomware Campaign: Threat Details and Risk Management](https://cloud.google.com/blog/topics/threat-intelligence/wannacry-ransomware-campaign)
-- [Arch Linux: dnsmasq](https://wiki.archlinux.org/title/Dnsmasq)
-- [DNS sinkhole with dnsmasq on local Linux machine](https://blog.pilosus.org/posts/2024/01/01/dns-sinkhole-with-dnsmasq-on-local-linux-machine/)
+- [Arch Linux: Dnsmasq](https://wiki.archlinux.org/title/Dnsmasq)
+- [DNS sinkhole with Dnsmasq on local Linux machine](https://blog.pilosus.org/posts/2024/01/01/dns-sinkhole-with-dnsmasq-on-local-linux-machine/)
+- [Dnsmasq man page](https://thekelleys.org.uk/dnsmasq/docs/dnsmasq-man.html)
