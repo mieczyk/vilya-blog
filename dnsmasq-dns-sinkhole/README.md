@@ -23,7 +23,7 @@ Our solution is based on [Dnsmasq](https://thekelleys.org.uk/dnsmasq/doc.html). 
 
 The sinkhole PoC consists of three Docker containers connected via a dedicated network (`dns-sinkhole-net`). The main idea is to have a dedicated DNS server (based on Dnsmasq) within the network that forwards most of the DNS queries to the well-known public upstream DNS servers (Cloudflare in this case). However, **if a blocklisted domain is requested, the internal DNS server responds with the IP address of the internal logging server instead of the real one.**
 
-Main system components, along with the internal network, are defined and run by Docker Compose. The full solution's code is available on [GitHub](https://github.com/mieczyk/vilya-blog/blob/dnsmasq-dns-sinkhole/dnsmasq-dns-sinkhole).
+Main system components, along with the internal network, are defined and run by Docker Compose. The full solution's code is available on [GitHub](https://github.com/mieczyk/vilya-blog/tree/main/dnsmasq-dns-sinkhole).
 
 ## `dns-sinkhole-net` network
 ```yml
